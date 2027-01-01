@@ -1,4 +1,6 @@
 ﻿import { defineBackend } from '@aws-amplify/backend';
-import { auth } from './auth/resource';
+import { auth, providers } from './auth/resource';
 import { data } from './data/resource';
-defineBackend({ auth, data });
+
+const backend = defineBackend({ auth, data });
+backend.addOutput({ custom: { socialProviders: providers } });

@@ -2,23 +2,32 @@ import React,{useState,useEffect} from 'react';
 import {createRoot} from 'react-dom/client';
 import {Amplify} from 'aws-amplify';
 import {generateClient} from 'aws-amplify/data';
-import {Authenticator} from '@aws-amplify/ui-react';
+import {Authenticator,useAuthenticator} from '@aws-amplify/ui-react';
 import {signInWithRedirect} from 'aws-amplify/auth';
 import 'aws-amplify/auth/enable-oauth-listener';
 import '@aws-amplify/ui-react/styles.css';
-import outputs from '../amplify_outputs.json';
+const configFiles = import.meta.glob('../amplify_outputs.json', { eager: true, import: 'default' });
+const outputs = Object.values(configFiles)[0];
 import './style.css';
 
-Amplify.configure(outputs);
-const model=generateClient().models.Entry;
+if (outputs) Amplify.configure(outputs);
+const model=outputs && generateClient().models.Entry;
 function Providers(){
   const [error,setError]=useState('');
-  if (!outputs.auth?.oauth) return <section className="signin"><h1>Your personal ledger</h1><p>Sign in or create an account with your email.</p></section>;
   async function start(name){
     try {await signInWithRedirect({provider:['Google','Facebook'].includes(name)?name:{custom:name}});}
     catch(e){setError(e.message);}
   }
-  return <section className="signin"><h1>Your personal ledger</h1><p>Choose an account to continue.</p><div className="providers">{['Google','Microsoft','Facebook'].map(name=><button key={name} onClick={()=>start(name)}>{name}</button>)}</div>{error&&<p role="alert">{error}</p>}</section>;
+  const route = useAuthenticator(context => [context.route]).route;
+  if (route !== 'signIn') return null;
+  return <section className="socialFooter" aria-label="Other sign-in options">
+    <div className="providers">{['Google','Microsoft','Facebook','Yahoo'].map(name => {
+      const enabled = outputs?.custom?.socialProviders?.[name] === true;
+      return <button key={name} type="button" disabled={!enabled} onClick={()=>start(name)}>
+        {name === 'Microsoft' ? 'Outlook (Microsoft)' : name}
+        {!enabled && <small>Coming soon</small>}
+      </button>;
+    })}</div>{error && <p role="alert">{error}</p>}</section>;
 }
 const rupees=n=>new Intl.NumberFormat('en-IN').format(n/100n)+'.'+String((n<0n?-n:n)%100n).padStart(2,'0');
 function Portfolio({signOut}){
@@ -54,5 +63,30 @@ function Portfolio({signOut}){
     {!rows.length&&!edit&&<p>Add your first asset, investment or outstanding loan.</p>}
     {rows.map(r=><article className="record" key={r.id}><div><b>{r.label}</b><small>{r.kind}</small></div><b>₹{rupees(BigInt(r.paise))}</b><button disabled={busy} onClick={()=>setEdit(r)}>Edit</button><button disabled={busy} onClick={()=>{if(confirm('Delete '+r.label+'?'))change(()=>model.delete({id:r.id}));}}>Delete</button></article>)}</main>;
 }
-function App(){return <><div className="brand"><i aria-hidden="true"/>FinLedger</div><Authenticator socialProviders={[]} components={{Header:Providers}}>{({user,signOut})=><Portfolio key={user.userId} signOut={signOut}/>}</Authenticator></>;}
+function Scene({children}) {
+  const [pulse,setPulse] = useState(null);
+  function respond(e) {
+    if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    const card = e.target.closest('article,[data-amplify-router],fieldset');
+    if (card) {
+      card.classList.remove('lifted');
+      void card.offsetWidth;
+      card.classList.add('lifted');
+    } else if (!e.target.closest('button,input,label,select,a')) {
+      setPulse({x:e.clientX,y:e.clientY,id:e.timeStamp});
+    }
+  }
+  return <div className="scene" onClick={respond} onAnimationEnd={e=>{
+    if(e.animationName==='cardLift') e.target.classList.remove('lifted');
+  }}>
+    <div className="waves" aria-hidden="true"><i/><i/><i/></div>
+    {pulse && <div aria-hidden="true" className="pulse" key={pulse.id} style={{left:pulse.x,top:pulse.y}}
+      onAnimationEnd={e=>{if(e.animationName==='ring')setPulse(null);}}><i/><b/><b/><b/></div>}
+    {children}</div>;
+}
+function App(){return <Scene><div className="brand"><i aria-hidden="true"/>FinLedger</div>
+  {outputs ? <Authenticator socialProviders={[]} components={{Footer:Providers}}>
+    {({user,signOut})=><Portfolio key={user.userId} signOut={signOut}/>}
+  </Authenticator> : <main role="status">Sign-in requires the deployed Amplify backend configuration.</main>}
+</Scene>;}
 createRoot(document.getElementById('root')).render(<App/>);
