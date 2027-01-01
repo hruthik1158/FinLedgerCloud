@@ -18,7 +18,7 @@ function Providers(){
     try {await signInWithRedirect({provider:['Google','Facebook'].includes(name)?name:{custom:name}});}
     catch(e){setError(e.message);}
   }
-  return <section className="signin"><h1>Your personal ledger</h1><p>Choose an account to continue.</p><div className="providers">{['Google','Microsoft','Yahoo','Facebook'].map(name=><button key={name} onClick={()=>start(name)}>{name}</button>)}</div>{error&&<p role="alert">{error}</p>}</section>;
+  return <section className="signin"><h1>Your personal ledger</h1><p>Choose an account to continue.</p><div className="providers">{['Google','Microsoft','Facebook'].map(name=><button key={name} onClick={()=>start(name)}>{name}</button>)}</div>{error&&<p role="alert">{error}</p>}</section>;
 }
 const rupees=n=>new Intl.NumberFormat('en-IN').format(n/100n)+'.'+String((n<0n?-n:n)%100n).padStart(2,'0');
 function Portfolio({signOut}){
